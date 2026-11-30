@@ -1,12 +1,14 @@
 import {emptyState,applyAction,uuid,TABLES} from './domain.mjs';
 const actorKey='jhg_v2_actor';
 export function localActor(storage=localStorage){let id=storage.getItem(actorKey);if(!id){id=uuid();storage.setItem(actorKey,id);}return id;}
+const walkTime=(now,days,h,m)=>{const d=new Date(now);d.setDate(d.getDate()+days);d.setHours(h,m,0,0);return d.toISOString();};
+const nextEvening=now=>{const d=new Date(now);d.setHours(17,30,0,0);if(d.getTime()-now<7200000)d.setDate(d.getDate()+1);return d.toISOString();};
 export function demoState(actor,now=Date.now()){
   const s=emptyState();s.profiles.push({id:actor,display_name:'我的毛孩之家'});
   const names=['柴柴爸','蛋捲媽','布丁姐','黑糖爸','米魯媽'];
   const dogs=['柴柴','蛋捲','拿鐵','OREO','米魯'];
   names.forEach((n,i)=>{const id='00000000-0000-4000-8000-'+String(i+1).padStart(12,'0');s.profiles.push({id,display_name:n});s.pets.push({id:uuid(),owner_id:id,name:dogs[i],type:'狗',breed:['柴犬・2歲','柯基・3歲','貴賓・4歲','柴犬・1歲','黃金獵犬・2歲'][i],photo:i===0?'assets/shiba-portrait.png':'',atlas:i?['0% 0%','100% 0%','0% 100%','100% 100%'][i-1]:null,discoverable:true});});
-  s.profiles.slice(1,4).forEach((p,i)=>{const id=uuid();s.walks.push({id,owner_id:p.id,title:['風禾公園傍晚散步','慢慢走，認識新朋友','毛孩週末放電團'][i],park_id:['park-01','park-03','park-02'][i],starts_at:new Date(now+(i+1)*86400000).toISOString(),capacity:6,type:'一般',meeting_point:'公園入口旁（示範集合點）',note:'示範活動，請勿依此資訊赴約。',status:'open',created_at:new Date(now).toISOString()});s.members.push({walk_id:id,user_id:p.id,created_at:new Date(now).toISOString()});});
+  s.profiles.slice(1,4).forEach((p,i)=>{const id=uuid();s.walks.push({id,owner_id:p.id,title:['風禾公園傍晚散步','慢慢走，認識新朋友','毛孩週末放電團'][i],park_id:['park-01','park-03','park-02'][i],starts_at:[nextEvening(now),walkTime(now,2,9,0),walkTime(now,3,16,0)][i],capacity:6,type:'一般',meeting_point:'公園入口旁（示範集合點）',note:'示範活動，請勿依此資訊赴約。',status:'open',created_at:new Date(now).toISOString()});s.members.push({walk_id:id,user_id:p.id,created_at:new Date(now).toISOString()});});
   s.posts=[{id:uuid(),owner_id:s.profiles[1].id,caption:'今天在草地上跑到不想回家！下次散步一起走吧。',photo:'assets/shiba-portrait.png',created_at:new Date(now).toISOString()},{id:uuid(),owner_id:s.profiles[2].id,caption:'毛孩的日常：睡飽了才有力氣玩。',photo:'assets/cat-nap.png',created_at:new Date(now-3600000).toISOString()}];
   s.swipes.push({owner_id:s.profiles[2].id,target_id:actor,decision:'like'});
   return s;

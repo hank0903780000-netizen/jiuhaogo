@@ -39,3 +39,17 @@
 .park-badge.large{color:#985216;background:#fff0df}
 .park-legend{display:flex;gap:8px;align-items:center;flex-wrap:wrap;font-size:12px;color:#737582}
 .park-map-label{font-family:inherit;font-weight:600;font-size:11px;box-shadow:0 2px 6px #0001;border:0;border-radius:7px}
+
+/* 倒數徽章：即將出發的活動用暖色提示，與「已額滿／已結束」的中性狀態區隔 */
+.walk-when.soon{color:#b4530b;background:#fff4e6}
+
+/* 分類列可橫向捲動，右緣淡出提示還有更多；-webkit-mask 給 Safari/iOS WebView */
+.place-categories-wrap{position:relative}
+.place-categories-wrap::after{content:"";position:absolute;top:0;right:0;bottom:8px;width:28px;pointer-events:none;background:linear-gradient(90deg,rgba(255,255,255,0),var(--bg));border-radius:0 12px 12px 0}
+.place-categories{scroll-snap-type:x proximity;scrollbar-width:none}
+.place-categories::-webkit-scrollbar{display:none}
+.place-category{scroll-snap-align:start}
+
+/* 按鈕樣式的基礎規則只掛在 button 元素上，導航／撥打是 <a>，要補齊才不會留著預設底線 */
+a.btn-green,a.btn-ghost,a.btn-amber{display:inline-flex;align-items:center;justify-content:center;padding:10px 20px;border-radius:10px;font-weight:600;font-size:14px;line-height:1.2;text-decoration:none;transition:all .15s ease}
+a.btn-sm{padding:8px 16px;font-size:13px}

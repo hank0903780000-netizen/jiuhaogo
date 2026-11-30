@@ -10,6 +10,13 @@ const empty=(title,copy,action='')=>`<div class="empty-state"><span>🐾</span><
 const emoji=t=>t==='貓'?'🐱':t==='其他'?'🐰':'🐶';
 const photo=p=>p?.photo&&safePhoto(p.photo)?`<img src="${esc(p.photo)}" alt="${esc(p.name||'毛孩')}的照片" draggable="false">`:p?.atlas?`<div class="pet-atlas" role="img" aria-label="${esc(p.name)}示範照片" style="background-position:${p.atlas}"></div>`:`<span class="pet-placeholder">${emoji(p?.type)}</span>`;
 const fmt=d=>new Intl.DateTimeFormat('zh-TW',{month:'numeric',day:'numeric',weekday:'short',hour:'2-digit',minute:'2-digit',hour12:false}).format(new Date(d));
+const DAYNAME=['日','一','二','三','四','五','六'];
+const midnight=d=>{const a=new Date(d);a.setHours(0,0,0,0);return a.getTime();};
+const hm=d=>new Date(d).toLocaleTimeString('zh-TW',{hour:'2-digit',minute:'2-digit',hour12:false});
+const dayGap=d=>Math.round((midnight(d)-midnight(Date.now()))/86400000);
+const whenLabel=d=>{const g=dayGap(d);if(g===0)return '今天 '+hm(d);if(g===1)return '明天 '+hm(d);if(g===2)return '後天 '+hm(d);if(g>2&&g<7)return '週'+DAYNAME[new Date(d).getDay()]+' '+hm(d);if(g===-1)return '昨天 '+hm(d);return fmt(d);};
+const countdown=d=>{const diff=Date.parse(d)-Date.now();if(diff<=0||diff>86400000)return '';const h=Math.floor(diff/3600000),m=Math.floor(diff%3600000/60000);if(h)return h+' 小時後出發';return m<1?'即將出發':m+' 分鐘後出發';};
+const agoLabel=d=>{const diff=Date.now()-Date.parse(d);if(diff<0)return whenLabel(d);if(diff<60000)return '剛剛';if(diff<3600000)return Math.floor(diff/60000)+' 分鐘前';if(diff<86400000)return Math.floor(diff/3600000)+' 小時前';const g=-dayGap(d);if(g===1)return '昨天 '+hm(d);if(g<7)return g+' 天前';return fmt(d);};
 const day=d=>{const a=new Date(d);return [a.getFullYear(),String(a.getMonth()+1).padStart(2,'0'),String(a.getDate()).padStart(2,'0')].join('-');};
 const config=window.JHG_CONFIG||{};
 let client=null,repo=null,state=null,parks=[],places=[],map=null,placesMap=null,current='match',mode=localStorage.getItem('jhg_mode')||'demo';
@@ -76,15 +83,16 @@ function renderWalks(){
   rows.sort((a,b)=>Date.parse(a.starts_at)-Date.parse(b.starts_at));
   $('walk-groups').innerHTML=rows.map(w=>{
     const members=membersOf(state,w.id),isMine=w.owner_id===me(),joined=members.some(m=>m.user_id===me()),ended=Date.parse(w.starts_at)<=now,cancelled=w.status==='cancelled';
-    const status=cancelled?'已取消':ended?'已結束':members.length>=w.capacity?'已額滿':`${w.capacity-members.length} 個名額`;
-    return `<article class="card activity-card ${cancelled?'cancelled':''}"><div class="walk-top"><b>${esc(w.title)}</b><span class="walk-when">${status}</span></div><p class="activity-time">${fmt(w.starts_at)}</p><p class="walk-meta">${esc(parkName(w.park_id))} · ${esc(w.meeting_point)}</p><p class="walk-meta">${esc(w.type)} · 主揪 ${esc(owner(w.owner_id))}</p><div class="walk-foot"><span class="count">${members.length} / ${w.capacity} 人${joined?' · 已加入':''}</span>${button('查看活動','walkDetail',w.id,isMine?'btn-ghost btn-sm':'btn-green btn-sm')}</div></article>`;
+    const soon=cancelled||ended?'':countdown(w.starts_at);
+    const status=cancelled?'已取消':ended?'已結束':members.length>=w.capacity?'已額滿':soon;
+    return `<article class="card activity-card ${cancelled?'cancelled':''}"><div class="walk-top"><b>${esc(w.title)}</b>${status?`<span class="walk-when${status===soon?' soon':''}">${status}</span>`:''}</div><p class="activity-time">${whenLabel(w.starts_at)}</p><p class="walk-meta">${esc(parkName(w.park_id))} · ${esc(w.meeting_point)}</p><p class="walk-meta">${esc(w.type)} · 主揪 ${esc(owner(w.owner_id))}</p><div class="walk-foot"><span class="count">${members.length} / ${w.capacity} 人${joined?' · 已加入':''}</span>${button('查看活動','walkDetail',w.id,isMine?'btn-ghost btn-sm':'btn-green btn-sm')}</div></article>`;
   }).join('')||empty('這裡還沒有活動','換個公園看看，或發起第一場散步。',button('發起揪團','newWalk','','btn-green'));
 }
 function walkDetail(id){
   const w=state.walks.find(w=>w.id===id);if(!w)return;
   const own=w.owner_id===me(),joined=state.members.some(m=>m.walk_id===id&&m.user_id===me()),active=w.status==='open'&&Date.parse(w.starts_at)>Date.now();
   let actions='';if(active){if(own)actions=button('編輯活動','editWalk',id)+button('取消活動','cancelWalk',id);else if(joined)actions=button('退出活動','leaveWalk',id);else if(membersOf(state,id).length<w.capacity)actions=button('加入揪團','joinWalk',id,'btn-green');}
-  drawer(`<h3>${esc(w.title)}</h3><p>${fmt(w.starts_at)}</p><p><b>${esc(parkName(w.park_id))}</b></p><p>集合位置：${esc(w.meeting_point)}</p><p class="hint">出發前請與主揪確認集合點及入園規則。</p><p>${esc(w.note||'帶上牽繩、飲水與拾便袋。')}</p><p>主揪：${esc(owner(w.owner_id))} · ${membersOf(state,id).length}/${w.capacity} 人</p><p>狀態：${w.status==='cancelled'?'已取消':Date.parse(w.starts_at)<=Date.now()?'已結束':'開放報名'}</p><div class="action-row">${actions}${button('加入行事曆','calendar',id)}</div>${!own?button('檢舉活動','report',w.owner_id):''}`);
+  drawer(`<h3>${esc(w.title)}</h3><p>${whenLabel(w.starts_at)}</p><p><b>${esc(parkName(w.park_id))}</b></p><p>集合位置：${esc(w.meeting_point)}</p><p class="hint">出發前請與主揪確認集合點及入園規則。</p><p>${esc(w.note||'帶上牽繩、飲水與拾便袋。')}</p><p>主揪：${esc(owner(w.owner_id))} · ${membersOf(state,id).length}/${w.capacity} 人</p><p>狀態：${w.status==='cancelled'?'已取消':Date.parse(w.starts_at)<=Date.now()?'已結束':'開放報名'}</p><div class="action-row">${actions}${button('加入行事曆','calendar',id)}</div>${!own?button('檢舉活動','report',w.owner_id):''}`);
 }
 function openWalkForm(id=null){
   const w=id?state.walks.find(w=>w.id===id&&w.owner_id===me()):null;editingWalkId=w?.id||null;
@@ -127,7 +135,7 @@ function renderFeed(){
   $('stories-row').innerHTML=button('＋ 發布動態','compose','','btn-green')+`<span class="hint">${mode==='demo'?'以下為示範貼文':'分享你和毛孩的日常'}</span>`;
   $('feed').innerHTML=state.posts.filter(p=>visible(p.owner_id)).sort((a,b)=>Date.parse(b.created_at)-Date.parse(a.created_at)).map(p=>{
     const pet=state.pets.find(d=>d.owner_id===p.owner_id),liked=state.likes.some(l=>l.post_id===p.id&&l.user_id===me());
-    return `<article class="post"><div class="post-head"><span class="pa">${pet?photo(pet):'🐾'}</span><div><b>${esc(owner(p.owner_id))}</b><span class="sub">${fmt(p.created_at)}</span></div>${button('•••','postMenu',p.id,'post-menu')}</div>${p.photo?`<div class="post-photo">${photo(p)}</div>`:''}<div class="post-body"><p>${esc(p.caption).replace(/\n/g,'<br>')}</p><div class="post-actions"><button class="pact" data-action="like" data-id="${p.id}" aria-label="喜歡貼文" aria-pressed="${liked}">${liked?'♥':'♡'}</button>${button('留言 '+state.comments.filter(c=>c.post_id===p.id).length,'comments',p.id,'pact comment-button')}${button('分享','share',p.id,'pact comment-button')}</div><span class="hint">${state.likes.filter(l=>l.post_id===p.id).length} 個喜歡</span></div></article>`;
+    return `<article class="post"><div class="post-head"><span class="pa">${pet?photo(pet):'🐾'}</span><div><b>${esc(owner(p.owner_id))}</b><span class="sub">${agoLabel(p.created_at)}</span></div>${button('•••','postMenu',p.id,'post-menu')}</div>${p.photo?`<div class="post-photo">${photo(p)}</div>`:''}<div class="post-body"><p>${esc(p.caption).replace(/\n/g,'<br>')}</p><div class="post-actions"><button class="pact" data-action="like" data-id="${p.id}" aria-label="喜歡貼文" aria-pressed="${liked}">${liked?'♥':'♡'}</button>${button('留言 '+state.comments.filter(c=>c.post_id===p.id).length,'comments',p.id,'pact comment-button')}${button('分享','share',p.id,'pact comment-button')}</div><span class="hint">${state.likes.filter(l=>l.post_id===p.id).length} 個喜歡</span></div></article>`;
   }).join('')||empty('第一篇日常，從你開始','照片或幾句話，都值得留下。',button('發布動態','compose','','btn-green'));
 }
 function openCompose(){composePhoto='';$('compose-caption').value='';$('compose-preview').textContent='點我選照片（可不附照片）';$('compose-pet-row').hidden=true;openOv('ov-compose');}
